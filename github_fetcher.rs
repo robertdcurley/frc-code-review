@@ -12,12 +12,11 @@ struct GithubContentEntry {
 }
 
 pub fn fetch_github_items() -> Result<Vec<String>, Box<dyn Error>> {
-    let entries: Vec<GithubContentEntry> = ureq::get(SUBSYSTEMS_URL)
-        .header("User-Agent", "frc-subsystem-picker")
-        .header("Accept", "application/vnd.github+json")
-        .call()?
-        .body_mut()
-        .read_json()?;
+  let entries: Vec<GithubContentEntry> = ureq::get(SUBSYSTEMS_URL)
+    .set("User-Agent", "frc-subsystem-picker")
+    .set("Accept", "application/vnd.github+json")
+    .call()?
+    .into_json()?;
 
     let mut dirs: Vec<String> = entries
         .into_iter()

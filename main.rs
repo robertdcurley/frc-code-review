@@ -6,7 +6,9 @@ slint::include_modules!();
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ui = AppWindow::new()?;
-
+    
+    // Get list of subsystems to be displayed in Slint GUI//
+    
     let fetched_items: Vec<String> = match github_fetcher::fetch_github_items() {
         Ok(items) if !items.is_empty() => items,
         Ok(_) => vec!["(No subsystems found)".to_string()],
@@ -16,11 +18,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
 
+    // Convert vector of strings read into shared vector for Slint
+    
     let slint_strings: Vec<slint::SharedString> = fetched_items
         .into_iter()
         .map(slint::SharedString::from)
         .collect();
 
+    //
     let model = std::rc::Rc::new(slint::VecModel::from(slint_strings));
     ui.set_github_items(model.into());
 

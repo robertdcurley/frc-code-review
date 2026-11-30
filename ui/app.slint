@@ -1,0 +1,29 @@
+import { ComboBox, VerticalBox } from "std-widgets.slint";
+
+export component AppWindow inherits Window {
+    width: 400px;
+    height: 300px;
+
+    in property <[string]> github-items: ["Loading..."];
+    in-out property <string> selected-item;
+
+    // Fires into Rust whenever a ComboBox item is chosen
+    callback item-selected(string);
+
+    VerticalBox {
+        padding: 20px;
+        spacing: 15px;
+
+        ComboBox {
+            model: root.github-items;
+            selected(value) => {
+                root.selected-item = value;
+                root.item-selected(value);
+            }
+        }
+
+        Text {
+            text: "Selected subsystem: " + (root.selected-item == "" ? "None" : root.selected-item);
+        }
+    }
+}

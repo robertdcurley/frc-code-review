@@ -1,24 +1,68 @@
-import { ComboBox, VerticalBox } from "std-widgets.slint";
+import { Button, 
+    ComboBox, 
+    VerticalBox, 
+    ListView, 
+    HorizontalBox, 
+    TextEdit, 
+    LineEdit
+    } from "std-widgets.slint";
 
 export component AppWindow inherits Window {
-    width: 400px;
-    height: 300px;
+    title: "IronClaw 972 — Code Audit & Diff Tool";
+    min-width: 720px;
+    min-height: 540px;
 
     in property <[string]> github-items: ["Loading..."];
     in-out property <string> selected-item;
 
-    // Fires into Rust whenever a ComboBox item is chosen
+    in-out property <string> diff-days: "7";
+    in-out property <bool> is-busy: false;
+
     callback item-selected(string);
 
     VerticalBox {
-        padding: 20px;
-        spacing: 15px;
 
-        ComboBox {
-            model: root.github-items;
-            selected(value) => {
-                root.selected-item = value;
-                root.item-selected(value);
+        // --- Workflow 1: Weekly Git Diff Download ---
+        HorizontalBox {
+            spacing: 8px;
+            Text {
+                text: "Weekly Diff (past days):";
+                vertical-alignment: center;
+            }
+            ComboBox {
+                width: 90px;
+                model: ["3", "7", "14", "30"];
+                current-value <=> root.diff-days;
+                enabled: !root.is-busy;
+            }
+            Button {
+                text: "Download Diff";
+                enabled: !root.is-busy;
+                //clicked => {
+                //    root.download-weekly-diff(root.diff-days);
+                //}
+            }
+        }
+
+        ListView {
+            vertical-stretch: 1;
+            for item in root.github-items: Rectangle {
+                height: 32px;
+                background: item == root.selected-item ? #2d5a88 : transparent;
+
+                Text {
+                    x: 8px;
+                    vertical-alignment: center;
+                    text: item;
+                    color: item == root.selected-item ? white : black;
+                }
+
+                TouchArea {
+                    clicked => {
+                        root.selected-item = item;
+                        root.item-selected(item);
+                    }
+                }
             }
         }
 

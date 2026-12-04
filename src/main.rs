@@ -1,12 +1,19 @@
 use slint::Model;
 
 mod github_fetcher;
+mod repo;
 
 slint::include_modules!();
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ui = AppWindow::new()?;
-    
+
+    // Test call to clone the GitHub repo (optional, can be removed if not needed)
+    let cloned_items = repo::clone_ironclaw_git_repo()?;
+    for line in &cloned_items {
+        println!("{line}");
+}
+
     // Get list of subsystems to be displayed in Slint GUI//
     
     let fetched_items: Vec<String> = match github_fetcher::fetch_github_items() {

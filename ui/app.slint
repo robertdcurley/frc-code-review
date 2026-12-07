@@ -15,7 +15,20 @@ export component AppWindow inherits Window {
     in property <[string]> github-items: ["Loading..."];
     in-out property <string> selected-item;
 
+    in-out property <[string]> day-options: [
+        "1 day",
+        "3 days",
+        "7 days",
+        "14 days",
+        "21 days",
+        "30 days",
+        "45 days",
+        "60 days",
+        "90 days"
+    ];
+
     in-out property <string> diff-days: "7";
+    callback download-diff(string);
     in-out property <bool> is-busy: false;
 
     callback item-selected(string);
@@ -28,19 +41,23 @@ export component AppWindow inherits Window {
             Text {
                 text: "Weekly Diff (past days):";
                 vertical-alignment: center;
+                }
+        ComboBox {
+            width: 180px;
+            height: 40px;
+            model: root.day-options;
+            current-value <=> root.diff-days;
+            selected(val) => {
+                root.diff-days = val;
+                }
             }
-            ComboBox {
-                width: 90px;
-                model: ["3", "7", "14", "30"];
-                current-value <=> root.diff-days;
-                enabled: !root.is-busy;
-            }
-            Button {
-                text: "Download Diff";
-                enabled: !root.is-busy;
-                //clicked => {
-                //    root.download-weekly-diff(root.diff-days);
-                //}
+
+        Button {
+            text: "Download Diff";
+            height: 40px;
+            clicked => {
+                root.download-diff(root.diff-days);
+                }
             }
         }
 

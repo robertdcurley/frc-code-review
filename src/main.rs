@@ -1,20 +1,40 @@
 use slint::Model;
+use std::path::Path;
 
 mod github_fetcher;
 mod repo;
-
 slint::include_modules!();
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ui = AppWindow::new()?;
 
-    // Test call to clone the GitHub repo (optional, can be removed if not needed)
-    let cloned_items = repo::clone_ironclaw_git_repo()?;
-    for line in &cloned_items {
-        println!("{line}");
-}
+
+    if let Err(err) = repo::clone_ironclaw_git_repo() {
+        eprintln!("{err}");
+    }
+
+
+    // Return number of days selected in Slint GUI, default to 7 if parsing fails
+    let diff_days_text = ui.get_diff_days();
+    let days: u32 = diff_days_text
+        .split_whitespace()
+        .next()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(7);
+
+    let script_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/weekly_diff.sh");
+
+    match repo::run_weekly_diff(&script_path, days) {
+        Ok(lines) => {
+            for line in &lines {
+                println!("{line}");
+            }
+        }
+        Err(err) => eprintln!("{err}"),
+    }      
 
     // Get list of subsystems to be displayed in Slint GUI//
+    // This is for subysystem AI analysis (e.g. claude, gemini etc.)
     
     let fetched_items: Vec<String> = match github_fetcher::fetch_github_items() {
         Ok(items) if !items.is_empty() => items,

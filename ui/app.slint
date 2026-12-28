@@ -33,6 +33,11 @@ export component AppWindow inherits Window {
 
     callback item-selected(string);
 
+    in-out property <bool> show_dialog: false;
+    in-out property <string> dialog_message: "";
+
+    callback export-diff(string);
+
     VerticalBox {
 
         // --- Workflow 1: Weekly Git Diff Download ---
@@ -57,6 +62,14 @@ export component AppWindow inherits Window {
             height: 40px;
             clicked => {
                 root.download-diff(root.diff-days);
+                }
+            }
+        Button {
+                text: "Export Diff...";
+                height: 40px;
+                enabled: !root.is-busy;
+                clicked => {
+                    root.export-diff(root.diff-days);
                 }
             }
         }
@@ -87,4 +100,4 @@ export component AppWindow inherits Window {
             text: "Selected subsystem: " + (root.selected-item == "" ? "None" : root.selected-item);
         }
     }
-}
+} 

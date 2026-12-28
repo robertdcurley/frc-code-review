@@ -1,8 +1,12 @@
 use slint::Model;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
+use export::trigger_export_async;
 
 mod github_fetcher;
 mod repo;
+mod export;
+
 slint::include_modules!();
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -31,7 +35,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         Err(err) => eprintln!("{err}"),
-    }      
+    }   
+
+    // Handle file save button click from Slint GUI
+
+    let cached_lines = Arc::new(Mutex::new(Vec::<String>::new()));
+
+    ui.on_export_diff({
+        let ui_handle = ui.as_weak();
+        let lines = Arc::clone(&cached_lines);
+        move |days_str| {
+            trigger_export_async(ui_handle.clone(), Arc::clone(&lines), days_str.as_str());
+        }
+    });
 
     // Get list of subsystems to be displayed in Slint GUI//
     // This is for subysystem AI analysis (e.g. claude, gemini etc.)
@@ -44,6 +60,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             vec!["(Error loading subsystems)".to_string()]
         }
     };
+
+    
 
     // Convert vector of strings read into shared vector for Slint
     

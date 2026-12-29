@@ -16,22 +16,17 @@ export component AppWindow inherits Window {
     in-out property <string> selected-item;
 
     in-out property <[string]> day-options: [
-        "1 day",
-        "3 days",
-        "7 days",
-        "14 days",
-        "21 days",
         "30 days",
-        "45 days",
-        "60 days",
-        "90 days"
+        "90 days",
+        "365 days",
     ];
 
-    in-out property <string> diff-days: "7";
+    in-out property <string> diff-days: "90 ";
     callback download-diff(string);
     in-out property <bool> is-busy: false;
 
     callback item-selected(string);
+    callback days-changed(string);
 
     in-out property <bool> show_dialog: false;
     in-out property <string> dialog_message: "";
@@ -54,6 +49,7 @@ export component AppWindow inherits Window {
             current-value <=> root.diff-days;
             selected(val) => {
                 root.diff-days = val;
+                root.days-changed(val);
                 }
             }
 

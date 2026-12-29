@@ -20,24 +20,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Return number of days selected in Slint GUI, default to 7 if parsing fails
     let diff_days_text = ui.get_diff_days();
-    let days: u32 = diff_days_text
+    let parsed_days: u32 = diff_days_text
         .split_whitespace()
         .next()
         .and_then(|s| s.parse().ok())
         .unwrap_or(7);
 
+    // TEMP TEST: override UI selection to pull a wider git window.
+    let days: u32 = 90;
+    let _ = parsed_days; // keeps the parser exercised without unused warnings during testing
+
     let script_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/weekly_diff.sh");
+
+   let cached_lines = Arc::new(Mutex::new(Vec::<String>::new()));
 
     match repo::run_weekly_diff(&script_path, days) {
         Ok(lines) => {
             for line in &lines {
                 println!("{line}");
             }
+            if let Ok(mut guard) = cached_lines.lock() {
+                *guard = lines;
+            }
         }
         Err(err) => eprintln!("{err}"),
-    }   
+    }
 
-    // Handle file save button click from Slint GUI
+    // Handle file save button click from Slint GUIcar
 
     let cached_lines = Arc::new(Mutex::new(Vec::<String>::new()));
 
@@ -45,9 +54,65 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let ui_handle = ui.as_weak();
         let lines = Arc::clone(&cached_lines);
         move |days_str| {
+            let cached_len = lines.lock().map(|g| g.len()).unwrap_or(0);
+            eprintln!("[main] on_export_diff days_str={days_str:?}, cached_len={cached_len}");
             trigger_export_async(ui_handle.clone(), Arc::clone(&lines), days_str.as_str());
         }
     });
+
+  ui.on_download_diff({
+        let ui_handle = ui.as_weak();
+        let lines = Arc::clone(&cached_lines);
+        move |days_str| {
+            refresh_diff_cache(ui_handle.clone(), Arc::clone(&lines), days_str.to_string());
+        }
+    });
+
+    ui.on_days_changed({
+        let ui_handle = ui.as_weak();
+        let lines = Arc::clone(&cached_lines);
+        move |days_str| {
+            refresh_diff_cache(ui_handle.clone(), Arc::clone(&lines), days_str.to_string());
+        }
+    });
+
+ fn refresh_diff_cache(
+    ui_handle: slint::Weak<AppWindow>,
+    cached_lines: Arc<Mutex<Vec<String>>>,
+    days_str: String,
+) {
+    let days = parse_days(&days_str);
+    eprintln!("[diff] refreshing cache for days_str={days_str:?} -> days={days}");
+
+    if let Some(ui) = ui_handle.upgrade() {
+        ui.set_is_busy(true);
+    }
+
+    let script_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/weekly_diff.sh");
+
+    std::thread::spawn(move || {
+        let new_lines = match repo::run_weekly_diff(&script_path, days) {
+            Ok(lines) => lines,
+            Err(err) => {
+                eprintln!("[diff] run_weekly_diff failed: {err}");
+                Vec::new()
+            }
+        };
+        let count = new_lines.len();
+
+        if let Ok(mut guard) = cached_lines.lock() {
+            *guard = new_lines;
+        }
+        eprintln!("[diff] updated cached_lines count={count} for days={days}");
+
+        let ui_for_loop = ui_handle.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = ui_for_loop.upgrade() {
+                ui.set_is_busy(false);
+            }
+        });
+    });
+}
 
     // Get list of subsystems to be displayed in Slint GUI//
     // This is for subysystem AI analysis (e.g. claude, gemini etc.)
@@ -61,7 +126,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
 
-    
+    fn parse_days(days_str: &str) -> u32 {
+    days_str
+        .split_whitespace()
+        .next()
+        .and_then(|token| token.parse::<u32>().ok())
+        .unwrap_or(90)
+}      
 
     // Convert vector of strings read into shared vector for Slint
     

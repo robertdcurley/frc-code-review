@@ -69,13 +69,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     ui.on_days_changed({
-        let ui_handle = ui.as_weak();
+        let ui_handle: slint::Weak<AppWindow> = ui.as_weak();
         let lines = Arc::clone(&cached_lines);
         move |days_str| {
             refresh_diff_cache(ui_handle.clone(), Arc::clone(&lines), days_str.to_string());
         }
     });
 
+    // Replaces the existing cached vector rather than appending
  fn refresh_diff_cache(
     ui_handle: slint::Weak<AppWindow>,
     cached_lines: Arc<Mutex<Vec<String>>>,
@@ -84,12 +85,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let days = parse_days(&days_str);
     eprintln!("[diff] refreshing cache for days_str={days_str:?} -> days={days}");
 
+    //  Set the UI to busy state while the diff is being computed
     if let Some(ui) = ui_handle.upgrade() {
         ui.set_is_busy(true);
     }
 
+
+    // Set the path to the weekly_diff.sh script relative to the Cargo manifest directory 
     let script_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/weekly_diff.sh");
 
+    // Spawn a new thread to run the weekly diff and update the cache 
     std::thread::spawn(move || {
         let new_lines = match repo::run_weekly_diff(&script_path, days) {
             Ok(lines) => lines,
@@ -100,6 +105,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         let count = new_lines.len();
 
+        // Control
         if let Ok(mut guard) = cached_lines.lock() {
             *guard = new_lines;
         }

@@ -1,8 +1,8 @@
 use serde::Deserialize;
 use std::error::Error;
 
-const SUBSYSTEMS_URL: &str =
-    "https://api.github.com/repos/iron-claw-972/FRC2026/contents/src/main/java/frc/robot/subsystems";
+const IRON_CLAW_URL: &str =
+    "https://api.github.com/repos/iron-claw-972/FRC2026/contents";
 
 #[derive(Deserialize)]
 struct GithubContentEntry {
@@ -12,7 +12,7 @@ struct GithubContentEntry {
 }
 
 pub fn fetch_github_items() -> Result<Vec<String>, Box<dyn Error>> {
-  let entries: Vec<GithubContentEntry> = ureq::get(SUBSYSTEMS_URL)
+  let entries: Vec<GithubContentEntry> = ureq::get(IRON_CLAW_URL)
     .set("User-Agent", "frc-subsystem-picker")
     .set("Accept", "application/vnd.github+json")
     .call()?

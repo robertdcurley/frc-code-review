@@ -16,7 +16,10 @@ export component AppWindow inherits Window {
     in-out property <string> selected-item;
 
     in-out property <[string]> day-options: [
+        "7 days",
+        "14 days",
         "30 days",
+        "60 days",
         "90 days",
         "365 days",
     ];
@@ -53,13 +56,6 @@ export component AppWindow inherits Window {
                 }
             }
 
-        Button {
-            text: "Download Diff";
-            height: 40px;
-            clicked => {
-                root.download-diff(root.diff-days);
-                }
-            }
         Button {
                 text: "Export Diff...";
                 height: 40px;

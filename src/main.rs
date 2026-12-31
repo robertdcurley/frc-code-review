@@ -2,20 +2,21 @@ use slint::Model;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use export::trigger_export_async;
+use std::fs::File;
+use std::io::Write;
+use std::path::PathBuf;
+use std::fs;
 
 mod github_fetcher;
 mod repo;
 mod export;
+mod artifacts;
 
+use artifacts::{build_diff_artifact_path, DiffArtifactReport};
 slint::include_modules!();
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ui = AppWindow::new()?;
-
-
-    if let Err(err) = repo::clone_ironclaw_git_repo() {
-        eprintln!("{err}");
-    }
 
 
     // Return number of days selected in Slint GUI, default to 7 if parsing fails
@@ -26,29 +27,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .and_then(|s| s.parse().ok())
         .unwrap_or(7);
 
-    // TEMP TEST: override UI selection to pull a wider git window.
-    let days: u32 = 90;
-    let _ = parsed_days; // keeps the parser exercised without unused warnings during testing
+    let cached_lines = Arc::new(Mutex::new(Vec::<String>::new()));let cached_lines = Arc::new(Mutex::new(Vec::<String>::new()));
 
-    let script_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/weekly_diff.sh");
-
-   let cached_lines = Arc::new(Mutex::new(Vec::<String>::new()));
-
-    match repo::run_weekly_diff(&script_path, days) {
-        Ok(lines) => {
-            for line in &lines {
-                println!("{line}");
-            }
-            if let Ok(mut guard) = cached_lines.lock() {
-                *guard = lines;
-            }
-        }
-        Err(err) => eprintln!("{err}"),
-    }
-
-    // Handle file save button click from Slint GUIcar
-
-    let cached_lines = Arc::new(Mutex::new(Vec::<String>::new()));
+    let lines = Arc::clone(&cached_lines);
 
     ui.on_export_diff({
         let ui_handle = ui.as_weak();
@@ -60,65 +41,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-  ui.on_download_diff({
-        let ui_handle = ui.as_weak();
-        let lines = Arc::clone(&cached_lines);
-        move |days_str| {
-            refresh_diff_cache(ui_handle.clone(), Arc::clone(&lines), days_str.to_string());
-        }
-    });
-
     ui.on_days_changed({
         let ui_handle: slint::Weak<AppWindow> = ui.as_weak();
         let lines = Arc::clone(&cached_lines);
         move |days_str| {
-            refresh_diff_cache(ui_handle.clone(), Arc::clone(&lines), days_str.to_string());
         }
     });
 
     // Replaces the existing cached vector rather than appending
- fn refresh_diff_cache(
-    ui_handle: slint::Weak<AppWindow>,
-    cached_lines: Arc<Mutex<Vec<String>>>,
-    days_str: String,
-) {
-    let days = parse_days(&days_str);
-    eprintln!("[diff] refreshing cache for days_str={days_str:?} -> days={days}");
-
-    //  Set the UI to busy state while the diff is being computed
-    if let Some(ui) = ui_handle.upgrade() {
-        ui.set_is_busy(true);
-    }
-
-
-    // Set the path to the weekly_diff.sh script relative to the Cargo manifest directory 
-    let script_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/weekly_diff.sh");
-
-    // Spawn a new thread to run the weekly diff and update the cache 
-    std::thread::spawn(move || {
-        let new_lines = match repo::run_weekly_diff(&script_path, days) {
-            Ok(lines) => lines,
-            Err(err) => {
-                eprintln!("[diff] run_weekly_diff failed: {err}");
-                Vec::new()
-            }
-        };
-        let count = new_lines.len();
-
-        // Control
-        if let Ok(mut guard) = cached_lines.lock() {
-            *guard = new_lines;
-        }
-        eprintln!("[diff] updated cached_lines count={count} for days={days}");
-
-        let ui_for_loop = ui_handle.clone();
-        let _ = slint::invoke_from_event_loop(move || {
-            if let Some(ui) = ui_for_loop.upgrade() {
-                ui.set_is_busy(false);
-            }
-        });
-    });
-}
+ 
 
     // Get list of subsystems to be displayed in Slint GUI//
     // This is for subysystem AI analysis (e.g. claude, gemini etc.)
@@ -167,6 +98,117 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
+    fn update_diff_cache(
+        script_path: &Path,
+        days: u32,
+        cached_lines: &Arc<Mutex<Vec<String>>>,
+        echo_stdout: bool,
+    ) -> Result<usize, String> {
+        let lines = repo::run_weekly_diff(script_path, days).map_err(|e| e.to_string())?;
+
+        if echo_stdout {
+            for line in &lines {
+                println!("{line}");
+            }
+        }
+
+        let line_count = lines.len();
+        let mut guard = cached_lines
+            .lock()
+            .map_err(|_| "diff cache mutex poisoned".to_string())?;
+        *guard = lines;
+
+        Ok(line_count)
+    }
+
+    fn write_diff_artifact_from_cache(
+        cached_lines: &Arc<Mutex<Vec<String>>>,
+        days: u32,
+    ) -> Result<DiffArtifactReport, String> {
+        let snapshot: Vec<String> = {
+            let guard = cached_lines
+                .lock()
+                .map_err(|_| "diff cache mutex poisoned".to_string())?;
+            guard.clone()
+        };
+
+        let out_path = build_diff_artifact_path(days);
+        if let Some(parent) = out_path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
+        }
+
+        let mut file = File::create(&out_path)
+            .map_err(|e| format!("failed to create {}: {e}", out_path.display()))?;
+
+        let mut bytes_written = 0usize;
+        for line in &snapshot {
+            file.write_all(line.as_bytes())
+                .map_err(|e| format!("write error on {}: {e}", out_path.display()))?;
+            file.write_all(b"\n")
+                .map_err(|e| format!("write error on {}: {e}", out_path.display()))?;
+            bytes_written += line.len() + 1;
+        }
+        file.flush()
+            .map_err(|e| format!("flush error on {}: {e}", out_path.display()))?;
+
+        Ok(DiffArtifactReport {
+            path: out_path,
+            bytes: bytes_written,
+            lines: snapshot.len(),
+        })
+    }
+
+fn run_generate_diff_job(
+    ui_handle: slint::Weak<AppWindow>,
+    script_path: PathBuf,
+    cached_lines: Arc<Mutex<Vec<String>>>,
+    days_str: String,
+) {
+    let days = parse_days(&days_str);
+
+    let repo_dir = std::env::var_os("/tmp")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("."))
+        .join("ironclaw-972");
+
+    if !repo_dir.exists() {
+        let _ = repo::clone_ironclaw_git_repo()?;
+    }
+
+    if let Some(ui) = ui_handle.upgrade() {
+        ui.set_is_busy(true);
+    }
+
+    std::thread::spawn(move || {
+        let outcome = update_diff_cache(&script_path, days, &cached_lines, false)
+            .and_then(|_| write_diff_artifact_from_cache(&cached_lines, days));
+
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = ui_handle.upgrade() else {
+                return;
+            };
+            ui.set_is_busy(false);
+
+            match outcome {
+                Ok(report) => {
+                    ui.set_dialog_message(
+                        format!(
+                            "Wrote {} lines ({} bytes) to {}",
+                            report.lines,
+                            report.bytes,
+                            report.path.display()
+                        )
+                        .into(),
+                    );
+                }
+                Err(err) => {
+                    ui.set_dialog_message(format!("Diff generation failed: {err}").into());
+                }
+            }
+        });
+    });
+}   
     ui.run()?;
     Ok(())
 }

@@ -25,7 +25,7 @@ export component AppWindow inherits Window {
     ];
 
     in-out property <string> diff-days: "90 ";
-    callback download-diff(string);
+    callback export-diff(string);
     in-out property <bool> is-busy: false;
 
     callback item-selected(string);
@@ -34,7 +34,6 @@ export component AppWindow inherits Window {
     in-out property <bool> show_dialog: false;
     in-out property <string> dialog_message: "";
 
-    callback export-diff(string);
 
     VerticalBox {
 

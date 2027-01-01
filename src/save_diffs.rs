@@ -1,6 +1,7 @@
 use slint::{ComponentHandle, Weak};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use crate::AppWindow;
 
 fn parse_days(days_str: &str) -> u32 {
     days_str
@@ -10,7 +11,7 @@ fn parse_days(days_str: &str) -> u32 {
         .unwrap_or(7)
 }
 
-fn trigger_export_async(
+pub fn trigger_export_async(
     ui_handle: Weak<AppWindow>,
     cached_lines: Arc<Mutex<Vec<String>>>,
     days_str: &str,

@@ -39,7 +39,9 @@ let repo_dir = Path::new("/tmp/ironclaw-972/FRC2026");
             eprintln!("[startup] report={report:?}");
             // Swap `report.lines` for the real field on `DiffArtifactReport` (e.g. `report.diff_lines`,
             // or load lines from the report's output file path).
-            let lines = report.lines; // Placeholder: replace with actual lines from the report           
+            let lines: Vec<String> = std::fs::read_to_string(&report.path)
+            .map(|content| content.lines().map(str::to_owned).collect())
+            .unwrap_or_default();          
             if let Ok(mut guard) = cache_clone.lock() {
                 *guard = lines;
             }
@@ -148,7 +150,7 @@ let repo_dir = Path::new("/tmp/ironclaw-972/FRC2026");
         days: u32,
         cached_lines: &Arc<Mutex<Vec<String>>>,
         echo_stdout: bool,
-    ) -> Result<usize, String> {
+    ) -> Result<DiffArtifactReport, String> {
         eprintln!("[debug] calling update_diff_cache from update_diff_cache: {}, days: {}", script_path.display(), days);
         let lines = repo::run_weekly_diff(script_path, days).map_err(|e| e.to_string())?;
 
@@ -158,7 +160,7 @@ let repo_dir = Path::new("/tmp/ironclaw-972/FRC2026");
             }
         }
 
-        let line_count = lines.len();
+        let line_count = lines.len();    
         println!("number of lines generated: {line_count}");
         
         let mut guard = cached_lines
@@ -166,7 +168,16 @@ let repo_dir = Path::new("/tmp/ironclaw-972/FRC2026");
             .map_err(|_| "diff cache mutex poisoned".to_string())?;
         *guard = lines;
 
-        Ok(line_count)
+  let path = std::path::PathBuf::from("diff_report.txt"); // replace with your actual output filename
+    let bytes = std::fs::metadata(&path)
+    .map(|m| m.len() as usize)
+    .unwrap_or(0);      
+
+    Ok(DiffArtifactReport {
+        lines: line_count,
+        bytes,
+        path,
+    })
     }
 
     fn write_diff_artifact_from_cache(
@@ -242,30 +253,42 @@ fn run_generate_diff_job(
             };
             ui.set_is_busy(false);
 
-    match outcome {
-        Ok(report) => {
-            let lines: Vec<String> = std::fs::read_to_string(&report.path)
-                .map(|content| content.lines().map(str::to_owned).collect())
-                .unwrap_or_default();
+        match outcome {
+            Ok(report) => match std::fs::read_to_string(&report.path) {
+                Ok(content) => {
+                    let lines: Vec<String> = content.lines().map(str::to_owned).collect();
+                    let actual_lines = lines.len();
 
-            if let Ok(mut guard) = cache_clone.lock() {
-                *guard = lines;
+                    if let Ok(mut guard) = cache_clone.lock() {
+                        *guard = lines;
+                    }
+
+                    ui.set_dialog_message(
+                        format!(
+                            "Wrote {} lines ({} bytes) to {} [cached {actual_lines}]",
+                            report.lines,
+                            report.bytes,
+                            report.path.display()
+                        )
+                        .into(),
+                    );
+                }
+                Err(err) => {
+                    ui.set_dialog_message(
+                        format!(
+                            "Wrote {} lines ({} bytes) to {}, but failed to read back for cache: {err}",
+                            report.lines,
+                            report.bytes,
+                            report.path.display()
+                        )
+                        .into(),
+                    );
+                }
+            },
+            Err(err) => {
+                ui.set_dialog_message(format!("Diff load failed: {err}").into());
             }
-
-            ui.set_dialog_message(
-                format!(
-                    "Wrote {} lines ({} bytes) to {}",
-                    report.lines,
-                    report.bytes,
-                    report.path.display()
-                )
-                .into(),
-            );
         }
-        Err(err) => {
-            ui.set_dialog_message(format!("Diff load failed: {err}").into());
-        }
-    }
         });
     });
 }

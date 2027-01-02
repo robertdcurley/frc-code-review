@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[derive(Debug, Clone)]
 pub struct DiffArtifactReport {
     pub path: PathBuf,
     pub bytes: usize,
